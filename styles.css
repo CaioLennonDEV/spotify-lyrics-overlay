@@ -492,3 +492,27 @@ body.is-fullscreen .line.current.pos-bot-right {
 .is-locked .hint {
   opacity: 0;
 }
+
+.track-toast {
+  align-self: flex-start;
+  margin-bottom: 6px;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.track-toast.is-hidden {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.65s ease-out, transform 0.65s ease-out;
+}

@@ -6,6 +6,8 @@ const quitSetupButton = document.querySelector("#quitSetup");
 const setupStatus = document.querySelector("#setupStatus");
 const trackTitle = document.querySelector("#trackTitle");
 const trackArtist = document.querySelector("#trackArtist");
+const trackToast = document.querySelector("#trackToast");
+let trackToastTimer = null;
 const lyrics = document.querySelector("#lyrics");
 const lockToggle = document.querySelector("#lockToggle");
 const unlockButton = document.querySelector("#unlockButton");
@@ -167,7 +169,32 @@ function stopPolling() {
   state.requestSeq += 1;
 }
 
+function showTrackToast(track) {
+  if (!trackToast || !track?.name) return;
+  if (trackToastTimer) {
+    clearTimeout(trackToastTimer);
+    trackToastTimer = null;
+  }
+  trackToast.textContent = track.artist ? `${track.name} — ${track.artist}` : track.name;
+  trackToast.classList.remove("is-hidden");
+  trackToastTimer = setTimeout(() => {
+    trackToast.classList.add("is-hidden");
+    trackToastTimer = null;
+  }, 3500);
+}
+
+function hideTrackToast() {
+  if (trackToastTimer) {
+    clearTimeout(trackToastTimer);
+    trackToastTimer = null;
+  }
+  if (trackToast) {
+    trackToast.classList.add("is-hidden");
+  }
+}
+
 function resetPlaybackState() {
+  hideTrackToast();
   state.track = null;
   state.lyrics = null;
   state.lyricsTrackId = null;
@@ -191,7 +218,7 @@ async function pollPlayer() {
       resetPlaybackState();
       trackTitle.textContent = "Waiting for Spotify";
       trackArtist.textContent = "Play a song in Spotify.";
-      renderLines("No active track", "");
+      renderLines("Nenhuma música tocando", "");
       return;
     }
 
@@ -201,6 +228,9 @@ async function pollPlayer() {
     syncProgress(track, changed, previousProgress);
     trackTitle.textContent = track.name;
     trackArtist.textContent = track.artist;
+    if (changed) {
+      showTrackToast(track);
+    }
 
     const needsLyrics = changed || !state.lyrics || state.lyricsTrackId !== track.id;
     if (needsLyrics) {

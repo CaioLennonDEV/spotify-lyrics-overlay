@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, screen, Tray, Menu, nativeImage, net } = require("electron");
 const http = require("node:http");
 const path = require("node:path");
 const fs = require("node:fs/promises");
@@ -39,7 +39,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await net.fetch(url, { ...options, signal: controller.signal });
   } catch (err) {
     if (err.name === "AbortError") throw new Error("Network request timed out.");
     throw err;

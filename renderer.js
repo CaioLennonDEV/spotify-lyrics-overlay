@@ -15,6 +15,7 @@ const fontSizeInput = document.querySelector("#fontSizeInput");
 const textColorInput = document.querySelector("#textColorInput");
 const resetStyleButton = document.querySelector("#resetStyle");
 const lineModeToggle = document.querySelector("#lineModeToggle");
+const fullscreenToggle = document.querySelector("#fullscreenToggle");
 const disconnectButton = document.querySelector("#disconnect");
 const quitButton = document.querySelector("#quit");
 
@@ -26,6 +27,7 @@ const state = {
   lastProgressMs: 0,
   locked: false,
   lineMode: localStorage.getItem("lyrics_line_mode") || "two",
+  fullscreen: false,
   renderedCurrent: "",
   renderedNext: "",
   lyricsTrackId: null,
@@ -67,6 +69,20 @@ lineModeToggle.addEventListener("click", () => {
   state.lineMode = state.lineMode === "two" ? "one" : "two";
   localStorage.setItem("lyrics_line_mode", state.lineMode);
   applyLineMode();
+  renderSyncedLyrics();
+});
+
+fullscreenToggle.addEventListener("click", async () => {
+  state.fullscreen = await window.overlayApi.setFullscreen(!state.fullscreen);
+  document.body.classList.toggle("is-fullscreen", state.fullscreen);
+  fullscreenToggle.textContent = state.fullscreen ? "Normal" : "Full";
+  if (state.fullscreen && !state.locked) {
+    await setLocked(true);
+  } else if (!state.fullscreen && state.locked) {
+    await setLocked(false);
+  }
+  state.renderedCurrent = "";
+  state.renderedNext = "";
   renderSyncedLyrics();
 });
 
@@ -275,7 +291,7 @@ function renderSyncedLyrics() {
   const next = state.lyrics.lines[activeIndex + 1]?.text || "";
   const currentDuration = getLyricLineDuration(activeIndex);
   const nextDuration = getLyricLineDuration(activeIndex + 1);
-  renderLines(current || "...", next, currentDuration, nextDuration);
+  renderLines(current || "♪ ♫ ♪", next, currentDuration, nextDuration);
 }
 
 function renderLines(current, next, currentDuration = 0, nextDuration = 0) {
@@ -293,15 +309,113 @@ function renderLines(current, next, currentDuration = 0, nextDuration = 0) {
   window.requestAnimationFrame(applyMarqueeIfNeeded);
 }
 
+function getDeterministicPlacement(text) {
+  const seed = `${state.track?.id || ""}|${text || ""}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const abs = Math.abs(hash);
+
+  if (state.fullscreen) {
+    const positions = [
+      "pos-top-left",
+      "pos-top-center",
+      "pos-top-right",
+      "pos-mid-left",
+      "pos-mid-center",
+      "pos-mid-right",
+      "pos-bot-left",
+      "pos-bot-center",
+      "pos-bot-right",
+    ];
+    const tilts = [-4, -2, 0, 2, 4, -3, 3];
+    return {
+      className: positions[abs % positions.length],
+      tilt: `${tilts[(abs >> 4) % tilts.length]}deg`,
+    };
+  }
+
+  const alignments = ["align-left", "align-center", "align-right"];
+  return {
+    className: alignments[abs % alignments.length],
+    tilt: "0deg",
+  };
+}
+
 function createLyricLine(className, text, duration = 0) {
   const line = document.createElement("div");
-  line.className = className;
+  const isCurrent = className.includes("current");
+  if (isCurrent) {
+    const placement = getDeterministicPlacement(text);
+    line.className = `${className} ${placement.className}`;
+    line.style.setProperty("--ig-tilt", placement.tilt);
+  } else {
+    line.className = className;
+  }
   line.dataset.duration = String(duration || 0);
   const span = document.createElement("span");
   span.className = "line-text";
-  span.textContent = text;
+
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    span.textContent = text;
+  } else {
+    const activeWindowMs =
+      duration > 0 ? Math.min(Math.max(duration * 0.72, 400), 6000) : words.length * 90;
+    const totalChars = words.reduce((sum, w) => sum + Math.max(w.length, 2), 0);
+    let elapsedMs = 0;
+
+    const isCurrent = className.includes("current");
+    const rows = isCurrent ? splitIntoInstagramRows(words) : [words];
+
+    rows.forEach((rowWords, rowIndex) => {
+      const rowEl = document.createElement("span");
+      rowEl.className = isCurrent
+        ? `ig-row ${rowIndex === 0 ? "ig-row-hero" : "ig-row-sub"}`
+        : "ig-row";
+
+      rowWords.forEach((word, wordIndex) => {
+        const token = document.createElement("span");
+        token.className = "word-token";
+        token.textContent = word;
+
+        const globalIndex = rowIndex * 3 + wordIndex;
+        const rot = (globalIndex % 2 === 0 ? -1 : 1) * (2 + (globalIndex % 3) * 1.5);
+        const peak = globalIndex % 3 === 0 ? 1.12 : 1.06;
+        token.style.setProperty("--token-delay", `${Math.round(elapsedMs)}ms`);
+        token.style.setProperty("--token-rot", `${rot}deg`);
+        token.style.setProperty("--token-peak", String(peak));
+        token.style.setProperty("--token-y", `${14 + (globalIndex % 3) * 4}px`);
+
+        const wordWeight = Math.max(word.length, 2) / totalChars;
+        elapsedMs += activeWindowMs * wordWeight;
+
+        rowEl.append(token);
+        if (wordIndex < rowWords.length - 1) {
+          rowEl.append(document.createTextNode(" "));
+        }
+      });
+
+      span.append(rowEl);
+    });
+  }
+
   line.append(span);
   return line;
+}
+
+function splitIntoInstagramRows(words) {
+  if (words.length <= 1) return [words];
+  if (words.length === 2) return [[words[0]], [words[1]]];
+  if (words.length <= 4) {
+    const splitAt = Math.ceil(words.length * 0.65);
+    return [words.slice(0, splitAt), words.slice(splitAt)];
+  }
+  const first = Math.ceil(words.length * 0.35);
+  const second = Math.ceil(words.length * 0.68);
+  return [words.slice(0, first), words.slice(first, second), words.slice(second)];
 }
 
 async function setLocked(locked) {

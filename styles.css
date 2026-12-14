@@ -264,8 +264,8 @@ button.secondary {
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 8px;
-  padding: 18px 18px 58px;
+  gap: 6px;
+  padding: 12px 18px 24px;
   text-align: center;
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.9),
@@ -285,12 +285,155 @@ button.secondary {
   max-width: none;
 }
 
+.word-token {
+  display: inline-block;
+  color: inherit;
+}
+
+.line.current .word-token {
+  opacity: 0;
+  transform-origin: center bottom;
+  animation:
+    kinetic-in 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    kinetic-float 2.6s ease-in-out infinite alternate;
+  animation-delay: var(--token-delay, 0ms), calc(var(--token-delay, 0ms) + 420ms);
+}
+
+.line.next .word-token {
+  opacity: 0.68;
+}
+
+@keyframes kinetic-in {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--token-y, 16px)) rotate(var(--token-rot, -3deg)) scale(0.75);
+    filter: blur(4px) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) rotate(calc(var(--token-rot, -3deg) * -0.35)) scale(var(--token-peak, 1.08));
+    filter: blur(0px) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(0deg) scale(1);
+    filter: blur(0px) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+  }
+}
+
+@keyframes kinetic-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-2px);
+  }
+}
+
 .line.current {
   color: var(--text);
-  font-size: var(--lyrics-size);
-  line-height: 1.35;
-  font-weight: 850;
+  font-size: clamp(16px, min(var(--lyrics-size), 14vh), 56px);
+  line-height: 1.04;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+  max-width: 100%;
   padding: 4px 0;
+}
+
+.line.current.align-left {
+  text-align: left;
+  justify-self: start;
+}
+
+.line.current.align-center {
+  text-align: center;
+  justify-self: center;
+}
+
+.line.current.align-right {
+  text-align: right;
+  justify-self: end;
+}
+
+body.is-fullscreen .lyrics {
+  padding: 56px 64px 72px;
+  grid-template-rows: 1fr auto;
+}
+
+body.is-fullscreen .line.current {
+  grid-row: 1;
+  font-size: clamp(28px, min(calc(var(--lyrics-size) * 1.25), 9vh), 76px);
+  transform: rotate(var(--ig-tilt, 0deg));
+  max-width: 72vw;
+}
+
+body.is-fullscreen .line.next {
+  grid-row: 2;
+  justify-self: center;
+  text-align: center;
+}
+
+body.is-fullscreen .line.current.pos-top-left {
+  align-self: start;
+  justify-self: start;
+  text-align: left;
+}
+body.is-fullscreen .line.current.pos-top-center {
+  align-self: start;
+  justify-self: center;
+  text-align: center;
+}
+body.is-fullscreen .line.current.pos-top-right {
+  align-self: start;
+  justify-self: end;
+  text-align: right;
+}
+body.is-fullscreen .line.current.pos-mid-left {
+  align-self: center;
+  justify-self: start;
+  text-align: left;
+}
+body.is-fullscreen .line.current.pos-mid-center {
+  align-self: center;
+  justify-self: center;
+  text-align: center;
+}
+body.is-fullscreen .line.current.pos-mid-right {
+  align-self: center;
+  justify-self: end;
+  text-align: right;
+}
+body.is-fullscreen .line.current.pos-bot-left {
+  align-self: end;
+  justify-self: start;
+  text-align: left;
+}
+body.is-fullscreen .line.current.pos-bot-center {
+  align-self: end;
+  justify-self: center;
+  text-align: center;
+}
+body.is-fullscreen .line.current.pos-bot-right {
+  align-self: end;
+  justify-self: end;
+  text-align: right;
+}
+
+.ig-row {
+  display: block;
+}
+
+.ig-row-hero {
+  font-size: 1.15em;
+}
+
+.ig-row-sub {
+  font-size: 0.78em;
+  opacity: 0.96;
 }
 
 .line.next {

@@ -502,8 +502,27 @@ ipcMain.handle("auth:status", async () => {
 });
 ipcMain.handle("spotify:player", getPlayer);
 ipcMain.handle("lyrics:get", (_event, track) => getLyrics(track));
+let savedWindowBounds = null;
+
 ipcMain.handle("window:set-click-through", (_event, enabled) => {
   setMainClickThrough(Boolean(enabled));
+});
+
+ipcMain.handle("window:set-fullscreen", (_event, enabled) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  if (enabled) {
+    if (!savedWindowBounds) {
+      savedWindowBounds = mainWindow.getBounds();
+    }
+    const display = screen.getDisplayMatching(savedWindowBounds);
+    mainWindow.setBounds(display.workArea);
+    return true;
+  }
+  if (savedWindowBounds) {
+    mainWindow.setBounds(savedWindowBounds);
+    savedWindowBounds = null;
+  }
+  return false;
 });
 ipcMain.handle("window:quit", quitApp);
 ipcMain.handle("lock-button:unlock", () => {

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("overlayApi", {
   getPlayer: () => ipcRenderer.invoke("spotify:player"),
   getLyrics: (track) => ipcRenderer.invoke("lyrics:get", track),
   setClickThrough: (enabled) => ipcRenderer.invoke("window:set-click-through", enabled),
+  setFullscreen: (enabled) => ipcRenderer.invoke("window:set-fullscreen", enabled),
   quit: () => ipcRenderer.invoke("window:quit"),
   onAuthSuccess: (callback) => ipcRenderer.on("auth:success", callback),
   onAuthError: (callback) => ipcRenderer.on("auth:error", (_event, message) => callback(message)),

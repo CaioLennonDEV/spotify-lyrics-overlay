@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,11 +10,11 @@
     <main class="overlay">
       <section id="setup" class="setup">
         <h1>Spotify Lyrics</h1>
-        <p>Set Redirect URI to <code>http://127.0.0.1:8766/callback</code> in Spotify Developer Dashboard.</p>
+        <p>Defina o Redirect URI como <code>http://127.0.0.1:8766/callback</code> no Spotify Developer Dashboard.</p>
         <input id="clientId" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" />
         <div class="setup-actions">
-          <button id="connect">Connect</button>
-          <button id="quitSetup" class="secondary">Quit</button>
+          <button id="connect">Conectar</button>
+          <button id="quitSetup" class="secondary">Sair</button>
         </div>
         <p id="setupStatus" class="status"></p>
       </section>
@@ -22,38 +22,101 @@
       <section id="lyricsView" class="lyrics-view is-hidden">
         <div class="toolbar">
           <div class="track">
-            <strong id="trackTitle">Waiting for Spotify</strong>
-            <span id="trackArtist">Play a song in Spotify.</span>
+            <strong id="trackTitle">Aguardando o Spotify</strong>
+            <span id="trackArtist">Toque uma música no Spotify.</span>
           </div>
           <div class="toolbar-actions">
-            <button id="styleToggle" class="secondary">Style</button>
-            <button id="lineModeToggle" class="secondary">2 lines</button>
-            <button id="fullscreenToggle" class="secondary">Full</button>
-            <button id="lockToggle" class="secondary">Lock</button>
-            <button id="disconnect" class="secondary">Disconnect</button>
-            <button id="quit" class="secondary">Quit</button>
+            <button id="styleToggle" class="secondary">Estilo</button>
+            <button id="lineModeToggle" class="secondary">2 linhas</button>
+            <button id="fullscreenToggle" class="secondary">Tela cheia</button>
+            <button id="lockToggle" class="secondary">Travar</button>
+            <button id="disconnect" class="secondary">Desconectar</button>
+            <button id="quit" class="secondary">Sair</button>
           </div>
         </div>
         <div id="stylePanel" class="style-panel is-hidden">
-          <label>
-            <span>Size</span>
-            <input id="fontSizeInput" type="range" min="20" max="56" step="1" />
-          </label>
-          <label>
-            <span>Color</span>
-            <input id="textColorInput" type="color" />
-          </label>
-          <button id="resetStyle" class="secondary">Reset</button>
+          <section class="panel-group">
+            <h3>Fonte</h3>
+            <label><span>Família</span>
+              <select data-setting="fontFamily">
+                <option value="padrao">Padrão (Inter)</option>
+                <option value="segoe">Segoe UI</option>
+                <option value="arial">Arial</option>
+                <option value="impact">Impact</option>
+                <option value="bahnschrift">Bahnschrift</option>
+                <option value="trebuchet">Trebuchet MS</option>
+                <option value="verdana">Verdana</option>
+                <option value="georgia">Georgia</option>
+                <option value="times">Times New Roman</option>
+                <option value="consolas">Consolas</option>
+                <option value="comic">Comic Sans</option>
+              </select>
+            </label>
+            <label><span>Letra atual</span><input data-setting="fontSize" type="range" min="20" max="56" step="1" /></label>
+            <label><span>Próxima letra</span><input data-setting="nextFontSize" type="range" min="12" max="40" step="1" /></label>
+            <label class="check"><input data-setting="uppercase" type="checkbox" /><span>MAIÚSCULAS</span></label>
+            <label class="check"><input data-setting="crossword" type="checkbox" /><span>Palavra cruzada</span></label>
+          </section>
+          <section class="panel-group">
+            <h3>Cores</h3>
+            <label><span>Principal</span><input data-setting="color" type="color" /></label>
+            <label><span>Destaque</span><input data-setting="accentColor" type="color" /></label>
+            <label><span>Próxima</span><input data-setting="nextColor" type="color" /></label>
+            <label><span>Destacar</span>
+              <select data-setting="colorMode">
+                <option value="single">Só a cor principal</option>
+                <option value="words">Palavras alternadas</option>
+                <option value="rows">Linhas alternadas</option>
+                <option value="random">Palavras aleatórias</option>
+                <option value="hero">Primeira linha</option>
+              </select>
+            </label>
+          </section>
+          <section class="panel-group">
+            <h3>Animação</h3>
+            <label><span>Efeito</span>
+              <select data-setting="animation">
+                <option value="kinetic">Cinética (palavra por palavra)</option>
+                <option value="typewriter">Máquina de escrever</option>
+                <option value="fade">Aparecer (inteira)</option>
+                <option value="slide">Deslizar da esquerda</option>
+                <option value="slideup">Subir de baixo</option>
+                <option value="zoom">Zoom</option>
+                <option value="blur">Desfoque</option>
+                <option value="none">Sem animação (inteira)</option>
+              </select>
+            </label>
+            <label><span>Velocidade</span><input data-setting="animSpeed" type="range" min="0.5" max="2" step="0.25" /></label>
+          </section>
+          <section class="panel-group">
+            <h3>Título e letra</h3>
+            <label><span>Título (s)</span><input data-setting="toastSeconds" type="range" min="1" max="10" step="0.5" /></label>
+            <label><span>Posição</span>
+              <select data-setting="toastAlign">
+                <option value="left">Esquerda</option>
+                <option value="center">Centro</option>
+                <option value="right">Direita</option>
+              </select>
+            </label>
+            <label>
+              <span>Atraso</span>
+              <button id="offsetMinus" class="secondary" title="Atrasar a letra (Ctrl+Alt+←)">−</button>
+              <output id="offsetValue">0,00 s</output>
+              <button id="offsetPlus" class="secondary" title="Adiantar a letra (Ctrl+Alt+→)">+</button>
+            </label>
+            <button id="resetStyle" class="secondary">Redefinir tudo</button>
+          </section>
         </div>
-        <p class="hint">Ctrl+Alt+L toggles lock</p>
-        <button id="unlockButton" class="unlock-button is-hidden" aria-label="Unlock lyrics">Lock</button>
+        <p class="hint">Ctrl+Alt+L trava/destrava · Ctrl+Alt+T mostra a música · Ctrl+Alt+←/→ ajusta a letra</p>
+        <button id="unlockButton" class="unlock-button is-hidden" aria-label="Destravar letras">Travar</button>
         <div id="trackToast" class="track-toast is-hidden" aria-live="polite"></div>
         <div id="lyrics" class="lyrics">
-          <div class="line current">Waiting for playback...</div>
+          <div class="line current">Aguardando reprodução...</div>
           <div class="line next"></div>
         </div>
       </section>
     </main>
+    <script src="src/shared/crossword.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

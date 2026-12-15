@@ -1,3 +1,36 @@
+const FONT_FAMILIES = {
+  padrao: 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+  segoe: '"Segoe UI", sans-serif',
+  arial: "Arial, Helvetica, sans-serif",
+  impact: 'Impact, "Arial Narrow Bold", sans-serif',
+  bahnschrift: 'Bahnschrift, "Segoe UI", sans-serif',
+  trebuchet: '"Trebuchet MS", sans-serif',
+  verdana: "Verdana, Geneva, sans-serif",
+  georgia: "Georgia, serif",
+  times: '"Times New Roman", serif',
+  consolas: 'Consolas, "Courier New", monospace',
+  comic: '"Comic Sans MS", "Comic Sans", cursive',
+};
+const COLOR_MODES = ["single", "words", "rows", "random", "hero"];
+const ANIMATIONS = ["kinetic", "typewriter", "fade", "slide", "slideup", "zoom", "blur", "none"];
+const TOAST_ALIGNS = ["left", "center", "right"];
+
+const STYLE_SCHEMA = {
+  fontFamily: { type: "enum", options: Object.keys(FONT_FAMILIES), def: "padrao" },
+  fontSize: { type: "number", min: 20, max: 56, def: 38 },
+  nextFontSize: { type: "number", min: 12, max: 40, def: 23 },
+  uppercase: { type: "bool", def: true },
+  crossword: { type: "bool", def: false },
+  color: { type: "color", def: "#f6fff8" },
+  accentColor: { type: "color", def: "#ffd60a" },
+  nextColor: { type: "color", def: "#a6ada8" },
+  colorMode: { type: "enum", options: COLOR_MODES, def: "single" },
+  animation: { type: "enum", options: ANIMATIONS, def: "kinetic" },
+  animSpeed: { type: "number", min: 0.5, max: 2, def: 1 },
+  toastSeconds: { type: "number", min: 1, max: 10, def: 3.5 },
+  toastAlign: { type: "enum", options: TOAST_ALIGNS, def: "left" },
+};
+
 const setup = document.querySelector("#setup");
 const lyricsView = document.querySelector("#lyricsView");
 const clientIdInput = document.querySelector("#clientId");
@@ -7,14 +40,15 @@ const setupStatus = document.querySelector("#setupStatus");
 const trackTitle = document.querySelector("#trackTitle");
 const trackArtist = document.querySelector("#trackArtist");
 const trackToast = document.querySelector("#trackToast");
+const offsetMinus = document.querySelector("#offsetMinus");
+const offsetPlus = document.querySelector("#offsetPlus");
+const offsetValue = document.querySelector("#offsetValue");
 let trackToastTimer = null;
 const lyrics = document.querySelector("#lyrics");
 const lockToggle = document.querySelector("#lockToggle");
 const unlockButton = document.querySelector("#unlockButton");
 const styleToggle = document.querySelector("#styleToggle");
 const stylePanel = document.querySelector("#stylePanel");
-const fontSizeInput = document.querySelector("#fontSizeInput");
-const textColorInput = document.querySelector("#textColorInput");
 const resetStyleButton = document.querySelector("#resetStyle");
 const lineModeToggle = document.querySelector("#lineModeToggle");
 const fullscreenToggle = document.querySelector("#fullscreenToggle");
@@ -33,6 +67,7 @@ const state = {
   renderedCurrent: "",
   renderedNext: "",
   lyricsTrackId: null,
+  offsetMs: 0,
   pollTimer: null,
   renderTimer: null,
   pollInFlight: false,
@@ -43,7 +78,7 @@ const state = {
 init();
 
 connectButton.addEventListener("click", async () => {
-  setupStatus.textContent = "Opening Spotify authorization...";
+  setupStatus.textContent = "Abrindo a autorização do Spotify...";
   try {
     await window.overlayApi.startAuth(clientIdInput.value.trim());
   } catch (err) {
@@ -77,7 +112,7 @@ lineModeToggle.addEventListener("click", () => {
 fullscreenToggle.addEventListener("click", async () => {
   state.fullscreen = await window.overlayApi.setFullscreen(!state.fullscreen);
   document.body.classList.toggle("is-fullscreen", state.fullscreen);
-  fullscreenToggle.textContent = state.fullscreen ? "Normal" : "Full";
+  fullscreenToggle.textContent = state.fullscreen ? "Normal" : "Tela cheia";
   if (state.fullscreen && !state.locked) {
     await setLocked(true);
   } else if (!state.fullscreen && state.locked) {
@@ -90,25 +125,27 @@ fullscreenToggle.addEventListener("click", async () => {
 
 styleToggle.addEventListener("click", () => {
   stylePanel.classList.toggle("is-hidden");
+  window.overlayApi.setPanelExpanded(!stylePanel.classList.contains("is-hidden"));
 });
 
-fontSizeInput.addEventListener("input", () => {
-  state.style.fontSize = clampNumber(Number(fontSizeInput.value), 20, 56);
-  saveStyleSettings();
-  applyStyleSettings();
-});
+bindStyleControls();
 
-textColorInput.addEventListener("input", () => {
-  state.style.color = normalizeColor(textColorInput.value, "#f6fff8");
-  saveStyleSettings();
-  applyStyleSettings();
-});
+offsetMinus.addEventListener("click", () => changeOffset(-250));
+offsetPlus.addEventListener("click", () => changeOffset(250));
 
 resetStyleButton.addEventListener("click", () => {
   state.style = defaultStyleSettings();
   saveStyleSettings();
   applyStyleSettings();
 });
+
+document.addEventListener("mousedown", (event) => {
+  if (event.button !== 0 || state.locked || state.fullscreen) return;
+  if (event.target.closest("button, input, select, label, output, .style-panel")) return;
+  window.overlayApi.dragStart();
+});
+window.addEventListener("mouseup", () => window.overlayApi.dragEnd());
+window.addEventListener("blur", () => window.overlayApi.dragEnd());
 
 window.addEventListener("resize", () => {
   window.requestAnimationFrame(applyMarqueeIfNeeded);
@@ -126,6 +163,9 @@ window.overlayApi.onAuthError((message) => {
 window.overlayApi.onToggleLock(() => {
   setLocked(!state.locked);
 });
+
+window.overlayApi.onShowToast(() => showTrackToast(state.track));
+window.overlayApi.onOffsetChange((deltaMs) => changeOffset(deltaMs));
 
 window.overlayApi.onSetLock((locked) => {
   setLocked(Boolean(locked));
@@ -180,7 +220,30 @@ function showTrackToast(track) {
   trackToastTimer = setTimeout(() => {
     trackToast.classList.add("is-hidden");
     trackToastTimer = null;
-  }, 3500);
+  }, state.style.toastSeconds * 1000);
+}
+
+function offsetStorageKey(trackId) {
+  return `lyrics_offset:${trackId}`;
+}
+
+function loadOffset(trackId) {
+  const value = Number(localStorage.getItem(offsetStorageKey(trackId)));
+  return Number.isFinite(value) ? clampNumber(value, -30000, 30000) : 0;
+}
+
+function updateOffsetLabel() {
+  const seconds = (state.offsetMs / 1000).toFixed(2).replace(".", ",");
+  offsetValue.textContent = `${state.offsetMs > 0 ? "+" : ""}${seconds} s`;
+}
+
+function changeOffset(deltaMs) {
+  if (!state.track) return;
+  state.offsetMs = clampNumber(state.offsetMs + deltaMs, -30000, 30000);
+  if (state.offsetMs === 0) localStorage.removeItem(offsetStorageKey(state.track.id));
+  else localStorage.setItem(offsetStorageKey(state.track.id), String(state.offsetMs));
+  updateOffsetLabel();
+  renderSyncedLyrics();
 }
 
 function hideTrackToast() {
@@ -195,6 +258,8 @@ function hideTrackToast() {
 
 function resetPlaybackState() {
   hideTrackToast();
+  state.offsetMs = 0;
+  updateOffsetLabel();
   state.track = null;
   state.lyrics = null;
   state.lyricsTrackId = null;
@@ -216,19 +281,24 @@ async function pollPlayer() {
 
     if (!track) {
       resetPlaybackState();
-      trackTitle.textContent = "Waiting for Spotify";
-      trackArtist.textContent = "Play a song in Spotify.";
+      trackTitle.textContent = "Aguardando o Spotify";
+      trackArtist.textContent = "Toque uma música no Spotify.";
       renderLines("Nenhuma música tocando", "");
       return;
     }
 
     const changed = state.track?.id !== track.id;
+    const resumed = !changed && state.track && !state.track.isPlaying && track.isPlaying;
     const previousProgress = currentProgress();
     state.track = track;
+    if (changed) {
+      state.offsetMs = loadOffset(track.id);
+      updateOffsetLabel();
+    }
     syncProgress(track, changed, previousProgress);
     trackTitle.textContent = track.name;
     trackArtist.textContent = track.artist;
-    if (changed) {
+    if (changed || resumed) {
       showTrackToast(track);
     }
 
@@ -238,7 +308,7 @@ async function pollPlayer() {
       state.lyricsTrackId = null;
       state.renderedCurrent = "";
       state.renderedNext = "";
-      renderLines("Loading lyrics...", "");
+      renderLines("Carregando letra...", "");
       const lyricsResult = await window.overlayApi.getLyrics(track);
       if (seq !== state.requestSeq || state.track?.id !== track.id) return;
       state.lyrics = lyricsResult;
@@ -247,9 +317,9 @@ async function pollPlayer() {
     }
   } catch (err) {
     if (state.track) {
-      trackArtist.textContent = "Spotify unavailable; retrying...";
+      trackArtist.textContent = err.message || "Spotify indisponível; tentando novamente...";
     } else {
-      renderLines(err.message || "Spotify unavailable; retrying...", "");
+      renderLines(err.message || "Spotify indisponível; tentando novamente...", "");
     }
   } finally {
     if (seq === state.requestSeq) state.pollInFlight = false;
@@ -301,16 +371,16 @@ function renderSyncedLyrics() {
   if (state.lyricsTrackId && state.lyricsTrackId !== state.track.id) return;
 
   if (state.lyrics.source === "plain") {
-    renderLines(state.lyrics.plain[0] || "No synced lyrics", state.lyrics.plain[1] || "");
+    renderLines("Letra sem sincronia", state.lyrics.plain[0] || "");
     return;
   }
 
   if (state.lyrics.source !== "synced" || !state.lyrics.lines.length) {
-    renderLines("No synced lyrics", "");
+    renderLines("Letra não encontrada", "");
     return;
   }
 
-  const progress = currentProgress() + 250;
+  const progress = currentProgress() + 250 + state.offsetMs;
   let activeIndex = -1;
   for (let i = 0; i < state.lyrics.lines.length; i += 1) {
     if (state.lyrics.lines[i].time <= progress) activeIndex = i;
@@ -391,6 +461,26 @@ function createLyricLine(className, text, duration = 0) {
   const words = String(text || "").trim().split(/\s+/).filter(Boolean);
   if (!words.length) {
     span.textContent = text;
+  } else if (isCurrent && state.style.crossword && window.Crossword) {
+    const grid = window.Crossword.build(words);
+    if (grid) {
+      const gridEl = document.createElement("span");
+      gridEl.className = "crossword-grid";
+      gridEl.style.setProperty("--cw-cols", String(grid.cols));
+      gridEl.style.setProperty("--cw-rows", String(grid.rows));
+      grid.cells.forEach((cell) => {
+        const cellEl = document.createElement("span");
+        cellEl.className = cell.cross ? "cross-cell is-cross" : "cross-cell";
+        cellEl.textContent = cell.ch;
+        cellEl.style.gridRowStart = String(cell.r + 1);
+        cellEl.style.gridColumnStart = String(cell.c + 1);
+        cellEl.style.setProperty("--cw-delay", `${cell.order * 35}ms`);
+        gridEl.append(cellEl);
+      });
+      span.append(gridEl);
+    } else {
+      span.textContent = text;
+    }
   } else {
     const activeWindowMs =
       duration > 0 ? Math.min(Math.max(duration * 0.72, 400), 6000) : words.length * 90;
@@ -410,6 +500,7 @@ function createLyricLine(className, text, duration = 0) {
         const token = document.createElement("span");
         token.className = "word-token";
         token.textContent = word;
+        if (isCurrent && wordTone(rowIndex, rowIndex * 3 + wordIndex, word)) token.classList.add("accent");
 
         const globalIndex = rowIndex * 3 + wordIndex;
         const rot = (globalIndex % 2 === 0 ? -1 : 1) * (2 + (globalIndex % 3) * 1.5);
@@ -452,52 +543,111 @@ async function setLocked(locked) {
   state.locked = locked;
   document.body.classList.toggle("is-locked", state.locked);
   unlockButton.classList.add("is-hidden");
-  lockToggle.textContent = state.locked ? "Unlock" : "Lock";
+  lockToggle.textContent = state.locked ? "Destravar" : "Travar";
   await window.overlayApi.setClickThrough(state.locked);
 }
 
 function applyLineMode() {
   document.body.classList.toggle("one-line-mode", state.lineMode === "one");
-  lineModeToggle.textContent = state.lineMode === "two" ? "2 lines" : "1 line";
+  lineModeToggle.textContent = state.lineMode === "two" ? "2 linhas" : "1 linha";
   state.renderedCurrent = "";
   state.renderedNext = "";
 }
 
+function sanitizeSetting(spec, value) {
+  switch (spec.type) {
+    case "number": {
+      const number = Number(value);
+      return Number.isFinite(number) && value !== null && value !== "" ? clampNumber(number, spec.min, spec.max) : spec.def;
+    }
+    case "color":
+      return normalizeColor(value, spec.def);
+    case "bool":
+      return typeof value === "boolean" ? value : spec.def;
+    default:
+      return spec.options.includes(value) ? value : spec.def;
+  }
+}
+
 function defaultStyleSettings() {
-  return {
-    fontSize: 38,
-    color: "#f6fff8",
-  };
+  return Object.fromEntries(Object.entries(STYLE_SCHEMA).map(([key, spec]) => [key, spec.def]));
 }
 
 function loadStyleSettings() {
-  const defaults = defaultStyleSettings();
+  let saved = {};
   try {
-    const saved = JSON.parse(localStorage.getItem("lyrics_style") || "{}");
-    return {
-      fontSize: clampNumber(Number(saved.fontSize || defaults.fontSize), 20, 56),
-      color: normalizeColor(saved.color, defaults.color),
-    };
+    saved = JSON.parse(localStorage.getItem("lyrics_style") || "{}") || {};
   } catch {
-    return defaults;
+    saved = {};
   }
+  return Object.fromEntries(Object.entries(STYLE_SCHEMA).map(([key, spec]) => [key, sanitizeSetting(spec, saved[key])]));
 }
 
 function saveStyleSettings() {
   localStorage.setItem("lyrics_style", JSON.stringify(state.style));
 }
 
+function bindStyleControls() {
+  document.querySelectorAll("[data-setting]").forEach((control) => {
+    const key = control.dataset.setting;
+    const spec = STYLE_SCHEMA[key];
+    if (!spec) return;
+    const eventName = control.tagName === "SELECT" || control.type === "checkbox" ? "change" : "input";
+    control.addEventListener(eventName, () => {
+      const raw = spec.type === "bool" ? control.checked : control.value;
+      state.style[key] = sanitizeSetting(spec, raw);
+      saveStyleSettings();
+      applyStyleSettings();
+      if (["animation", "colorMode", "uppercase", "animSpeed", "crossword"].includes(key)) {
+        state.renderedCurrent = "";
+        state.renderedNext = "";
+        renderSyncedLyrics();
+      }
+    });
+  });
+}
+
 function applyStyleSettings() {
-  const fontSize = clampNumber(Number(state.style.fontSize), 20, 56);
-  const nextSize = Math.max(14, Math.round(fontSize * 0.62));
-  document.documentElement.style.setProperty("--lyrics-size", `${fontSize}px`);
-  document.documentElement.style.setProperty("--lyrics-next-size", `${nextSize}px`);
-  document.documentElement.style.setProperty("--text", state.style.color);
-  document.documentElement.style.setProperty("--muted", hexToRgba(state.style.color, 0.58));
-  fontSizeInput.value = String(fontSize);
-  textColorInput.value = state.style.color;
+  const style = state.style;
+  const root = document.documentElement.style;
+  root.setProperty("--lyrics-size", `${style.fontSize}px`);
+  root.setProperty("--lyrics-next-size", `${style.nextFontSize}px`);
+  root.setProperty("--text", style.color);
+  root.setProperty("--accent-text", style.accentColor);
+  root.setProperty("--muted", style.nextColor);
+  root.setProperty("--lyrics-font", FONT_FAMILIES[style.fontFamily]);
+  root.setProperty("--anim-speed", String(style.animSpeed));
+  root.setProperty("--line-transform", style.uppercase ? "uppercase" : "none");
+
+  ANIMATIONS.forEach((name) => document.body.classList.toggle(`anim-${name}`, style.animation === name));
+
+  document.querySelectorAll("[data-setting]").forEach((control) => {
+    const value = style[control.dataset.setting];
+    if (control.type === "checkbox") control.checked = Boolean(value);
+    else control.value = String(value);
+  });
+
+  trackToast.style.alignSelf = { left: "flex-start", center: "center", right: "flex-end" }[style.toastAlign];
   window.requestAnimationFrame(applyMarqueeIfNeeded);
 }
+
+function wordTone(rowIndex, globalIndex, word) {
+  const mode = state.style.colorMode;
+  if (mode === "words") return globalIndex % 2 === 1;
+  if (mode === "rows") return rowIndex % 2 === 1;
+  if (mode === "hero") return rowIndex === 0;
+  if (mode === "random") {
+    let hash = 2166136261;
+    const seed = `${state.track?.id || ""}|${word}|${globalIndex}`;
+    for (let i = 0; i < seed.length; i += 1) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return Math.abs(hash) % 3 === 0;
+  }
+  return false;
+}
+
 
 function clampNumber(value, min, max) {
   if (!Number.isFinite(value)) return min;
@@ -506,14 +656,6 @@ function clampNumber(value, min, max) {
 
 function normalizeColor(value, fallback) {
   return /^#[0-9a-f]{6}$/i.test(value || "") ? value.toLowerCase() : fallback;
-}
-
-function hexToRgba(hex, alpha) {
-  const normalized = normalizeColor(hex, "#f6fff8");
-  const red = parseInt(normalized.slice(1, 3), 16);
-  const green = parseInt(normalized.slice(3, 5), 16);
-  const blue = parseInt(normalized.slice(5, 7), 16);
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
 function applyMarqueeIfNeeded() {

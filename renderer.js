@@ -27,6 +27,9 @@ const STYLE_SCHEMA = {
   colorMode: { type: "enum", options: COLOR_MODES, def: "single" },
   animation: { type: "enum", options: ANIMATIONS, def: "kinetic" },
   animSpeed: { type: "number", min: 0.5, max: 2, def: 1 },
+  glowSize: { type: "number", min: 0, max: 24, def: 0 },
+  glowColor: { type: "color", def: "#ffd60a" },
+  liquidGlass: { type: "bool", def: false },
   toastSeconds: { type: "number", min: 1, max: 10, def: 3.5 },
   toastAlign: { type: "enum", options: TOAST_ALIGNS, def: "left" },
 };
@@ -618,6 +621,13 @@ function applyStyleSettings() {
   root.setProperty("--lyrics-font", FONT_FAMILIES[style.fontFamily]);
   root.setProperty("--anim-speed", String(style.animSpeed));
   root.setProperty("--line-transform", style.uppercase ? "uppercase" : "none");
+  root.setProperty(
+    "--lyrics-glow",
+    style.glowSize > 0
+      ? `0 0 ${style.glowSize}px ${style.glowColor}, 0 0 ${Math.round(style.glowSize * 1.8)}px ${style.glowColor}`
+      : "0 0 0 transparent",
+  );
+  document.body.classList.toggle("liquid-glass", style.liquidGlass);
 
   ANIMATIONS.forEach((name) => document.body.classList.toggle(`anim-${name}`, style.animation === name));
 
